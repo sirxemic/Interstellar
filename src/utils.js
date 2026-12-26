@@ -1,13 +1,15 @@
-export function isWebGlSupported () {
-  if (!window.WebGLRenderingContext) {
-    return false
-  }
+export const MIN_ZOOM = 0.5
+export const MAX_ZOOM = 8
 
+export function clampZoom (zoom) {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+}
+
+export function isWebGlSupported () {
   try {
-    const canvas = document.createElement('canvas')
-    return !!((canvas.getContext('webgl') || canvas.getContext('experimental-webgl')))
+    return !!document.createElement('canvas').getContext('webgl2')
   }
-  catch (e) {
+  catch {
     return false
   }
 }

@@ -1,41 +1,32 @@
-import Simulation from './Simulation'
-
 export default class Teleporter {
 
-  constructor (player) {
+  constructor (player, wormholePosition) {
     this.player = player
+    this.wormholePosition = wormholePosition
     this.targets = []
   }
 
   addTarget ({ position, lookAt, galaxy }) {
-    this.targets.push({
-      position,
-      lookAt,
-      galaxy
-    })
+    this.targets.push({ position, lookAt, galaxy })
   }
 
   getClosestTeleportIndex () {
     let minDistance = Infinity
     let result = null
 
-    for (let i = 0; i < this.targets.length; i++) {
-      let distance
-
-      if (this.targets[i].galaxy !== this.player.galaxy) {
-        distance =
-          this.player.object.position.distanceTo(Simulation.config.wormhole.position) +
-          this.targets[i].position.distanceTo(Simulation.config.wormhole.position)
-      }
-      else {
-        distance = this.player.object.position.distanceTo(this.targets[i].position)
-      }
+    this.targets.forEach((target, i) => {
+      // Targets in the other galaxy are only reachable through the wormhole
+      const distance = target.galaxy !== this.player.galaxy
+        ? this.player.object.position.distanceTo(this.wormholePosition) +
+          target.position.distanceTo(this.wormholePosition)
+        : this.player.object.position.distanceTo(target.position)
 
       if (distance < minDistance) {
         minDistance = distance
         result = i
       }
-    }
+    })
+
     return result
   }
 
@@ -46,6 +37,7 @@ export default class Teleporter {
   }
 
   teleportTo (target) {
+    this.player.world = 'space'
     this.player.object.position.copy(target.position)
     this.player.galaxy = target.galaxy
 

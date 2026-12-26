@@ -1,10 +1,10 @@
 import {
-  Math as MathExtra,
+  MathUtils as MathExtra,
   Vector3,
   Quaternion
 } from 'three'
 
-import ControlsBase from './ControlsBase'
+import ControlsBase from './ControlsBase.js'
 
 export default class TouchControls extends ControlsBase {
 
@@ -14,6 +14,11 @@ export default class TouchControls extends ControlsBase {
     this.velocity = new Vector3(0, 0, 0)
 
     this.onTouchEvent = this.onTouchEvent.bind(this)
+    this.reset = this.reset.bind(this)
+  }
+
+  reset () {
+    this.velocity.set(0, 0, 0)
   }
 
   onTouchEvent (event) {
@@ -51,6 +56,8 @@ export default class TouchControls extends ControlsBase {
     this.element.addEventListener('touchstart', this.onTouchEvent, false)
     this.element.addEventListener('touchmove', this.onTouchEvent, false)
     this.element.addEventListener('touchend', this.onTouchEvent, false)
+    this.element.addEventListener('touchcancel', this.onTouchEvent, false)
+    window.addEventListener('blur', this.reset)
 
     this.enabled = true
   }
@@ -59,6 +66,9 @@ export default class TouchControls extends ControlsBase {
     this.element.removeEventListener('touchstart', this.onTouchEvent, false)
     this.element.removeEventListener('touchmove', this.onTouchEvent, false)
     this.element.removeEventListener('touchend', this.onTouchEvent, false)
+    this.element.removeEventListener('touchcancel', this.onTouchEvent, false)
+    window.removeEventListener('blur', this.reset)
+    this.reset()
 
     this.enabled = false
   }

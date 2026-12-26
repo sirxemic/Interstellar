@@ -1,9 +1,22 @@
-import {
-  Vector3,
-  Quaternion
-} from 'three'
+import { Vector3, Quaternion } from 'three'
 
-import ControlsBase from './ControlsBase'
+import ControlsBase from './ControlsBase.js'
+
+// Physical key positions, so WASD works on any keyboard layout
+const KEY_MOVES = {
+  KeyW: 'forward',
+  KeyS: 'back',
+  KeyA: 'left',
+  KeyD: 'right',
+  KeyR: 'up',
+  KeyF: 'down',
+  ArrowUp: 'pitchUp',
+  ArrowDown: 'pitchDown',
+  ArrowLeft: 'yawLeft',
+  ArrowRight: 'yawRight',
+  KeyQ: 'rollLeft',
+  KeyE: 'rollRight'
+}
 
 export default class KeyboardControls extends ControlsBase {
 
@@ -12,272 +25,127 @@ export default class KeyboardControls extends ControlsBase {
 
     this.element.setAttribute('tabindex', -1)
 
-    this.movementSpeedMultiplier = 1
     this.movementSpeed = 1.0
     this.rollSpeed = 0.005
-
-    this.mouseStatus = 0
     this.dragToLook = false
-    this.autoForward = false
 
-    this.moveState = {
-      up: 0,
-      down: 0,
-      left: 0,
-      right: 0,
-      forward: 0,
-      back: 0,
-      pitchUp: 0,
-      pitchDown: 0,
-      yawLeft: 0,
-      yawRight: 0,
-      rollLeft: 0,
-      rollRight: 0
+    this.moveState = {}
+    this.moveVector = new Vector3()
+    this.rotationVector = new Vector3()
+
+    for (const name of ['contextMenu', 'mouseMove', 'mouseDown', 'mouseUp', 'keyDown', 'keyUp', 'reset']) {
+      this[name] = this[name].bind(this)
     }
 
-    this.moveVector = new Vector3(0, 0, 0)
-    this.rotationVector = new Vector3(0, 0, 0)
+    this.reset()
+  }
 
-    this.contextMenu = this.contextMenu.bind(this)
-    this.mouseMove = this.mouseMove.bind(this)
-    this.mouseDown = this.mouseDown.bind(this)
-    this.mouseUp = this.mouseUp.bind(this)
-    this.keyDown = this.keyDown.bind(this)
-    this.keyUp = this.keyUp.bind(this)
+  // Forget all held keys and buttons: their release events may never arrive
+  reset () {
+    for (const move of Object.values(KEY_MOVES)) {
+      this.moveState[move] = 0
+    }
+    this.movementSpeedMultiplier = 1
+    this.dragging = false
+    this.updateVectors()
   }
 
   keyDown (event) {
-    if (event.altKey) {
+    // Don't react to browser shortcuts such as ctrl+R or ctrl+F
+    if (event.altKey || event.ctrlKey || event.metaKey) {
       return
     }
 
-    switch (event.keyCode) {
-      case 16: // Shift
-        this.movementSpeedMultiplier = 10
-        break
-
-      case 87: // W
-        this.moveState.forward = 1
-        break
-
-      case 83: // S
-        this.moveState.back = 1
-        break
-
-      case 65: // A
-        this.moveState.left = 1
-        break
-
-      case 68: // D
-        this.moveState.right = 1
-        break
-
-      case 82: // R
-        this.moveState.up = 1
-        break
-
-      case 70: // F
-        this.moveState.down = 1
-        break
-
-      case 38: // Up
-        this.moveState.pitchUp = 1
-        break
-
-      case 40: // Down
-        this.moveState.pitchDown = 1
-        break
-
-      case 37: // Left
-        this.moveState.yawLeft = 1
-        break
-
-      case 39: // Right
-        this.moveState.yawRight = 1
-        break
-
-      case 81: // Q
-        this.moveState.rollLeft = 1
-        break
-
-      case 69: // E
-        this.moveState.rollRight = 1
-        break
-
-      // Control-scheme modifiers:
-      case 32:
-        this.dragToLook = !this.dragToLook
-        this.resetDragToLook()
-        break
-      case 27:
-        this.dragToLook = true
-        this.resetDragToLook()
-        break
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      this.movementSpeedMultiplier = 10
     }
-
-    this.updateMovementVector()
-    this.updateRotationVector()
-  }
-
-  keyUp (event) {
-    switch (event.keyCode) {
-      case 16: // Shift
-        this.movementSpeedMultiplier = 1
-        break
-
-      case 87: // W
-        this.moveState.forward = 0
-        break
-
-      case 83: // S
-        this.moveState.back = 0
-        break
-
-      case 65: // A
-        this.moveState.left = 0
-        break
-
-      case 68: // D
-        this.moveState.right = 0
-        break
-
-      case 82: // R
-        this.moveState.up = 0
-        break
-
-      case 70: // F
-        this.moveState.down = 0
-        break
-
-      case 38: // Up
-        this.moveState.pitchUp = 0
-        break
-
-      case 40: // Down
-        this.moveState.pitchDown = 0
-        break
-
-      case 37: // Left
-        this.moveState.yawLeft = 0
-        break
-
-      case 39: // Right
-        this.moveState.yawRight = 0
-        break
-
-      case 81: // Q
-        this.moveState.rollLeft = 0
-        break
-
-      case 69: // E
-        this.moveState.rollRight = 0
-        break
-    }
-
-    this.updateMovementVector()
-    this.updateRotationVector()
-  }
-
-  resetDragToLook () {
-    if (this.dragToLook) {
+    else if (event.code === 'Space' || event.code === 'Escape') {
+      this.dragToLook = event.code === 'Escape' ? true : !this.dragToLook
+      this.dragging = false
       this.moveState.yawLeft = 0
       this.moveState.pitchDown = 0
     }
+    else if (KEY_MOVES[event.code]) {
+      this.moveState[KEY_MOVES[event.code]] = 1
+    }
+
+    this.updateVectors()
+  }
+
+  keyUp (event) {
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      this.movementSpeedMultiplier = 1
+    }
+    else if (KEY_MOVES[event.code]) {
+      this.moveState[KEY_MOVES[event.code]] = 0
+    }
+
+    this.updateVectors()
   }
 
   mouseDown (event) {
-    if (this.element !== document) {
-      this.element.focus()
-    }
-
+    this.element.focus()
     event.preventDefault()
     event.stopPropagation()
 
     if (this.dragToLook) {
-      this.mouseStatus += 1
+      this.dragging = true
     }
     else {
-      switch (event.button) {
-        case 0:
-          this.moveState.forward = 1
-          break
-
-        case 2:
-          this.moveState.back = 1
-          break
-      }
-
-      this.updateMovementVector()
+      this.setButton(event.button, 1)
     }
   }
 
   mouseMove (event) {
-    if (this.dragToLook && this.mouseStatus === 0) {
+    if (this.dragToLook && !this.dragging) {
       return
     }
 
-    const container = this.getContainerDimensions()
-    const halfWidth = container.size[0] / 2
-    const halfHeight = container.size[1] / 2
+    const halfWidth = this.element.offsetWidth / 2
+    const halfHeight = this.element.offsetHeight / 2
 
-    this.moveState.yawLeft = -((event.pageX - container.offset[0]) - halfWidth) / halfWidth
-    this.moveState.pitchDown = ((event.pageY - container.offset[1]) - halfHeight) / halfHeight
+    this.moveState.yawLeft = -((event.pageX - this.element.offsetLeft) - halfWidth) / halfWidth
+    this.moveState.pitchDown = ((event.pageY - this.element.offsetTop) - halfHeight) / halfHeight
 
-    this.updateRotationVector()
+    this.updateVectors()
   }
 
+  // Listens on window, so releasing outside the canvas still counts
   mouseUp (event) {
-    event.preventDefault()
-    event.stopPropagation()
-
-    if (this.dragToLook) {
-      this.mouseStatus -= 1
+    if (this.dragging) {
+      this.dragging = false
       this.moveState.yawLeft = this.moveState.pitchDown = 0
+      this.updateVectors()
     }
-    else {
-      switch (event.button) {
-        case 0:
-          this.moveState.forward = 0
-          break
-
-        case 2:
-          this.moveState.back = 0
-          break
-      }
-
-      this.updateMovementVector()
+    else if (!this.dragToLook) {
+      this.setButton(event.button, 0)
     }
-
-    this.updateRotationVector()
   }
 
-  updateMovementVector () {
-    const forward = (this.moveState.forward || (this.autoForward && !this.moveState.back)) ? 1 : 0
-
-    this.moveVector.x = (-this.moveState.left + this.moveState.right)
-    this.moveVector.y = (-this.moveState.down + this.moveState.up)
-    this.moveVector.z = (-forward + this.moveState.back)
+  setButton (button, value) {
+    if (button === 0) {
+      this.moveState.forward = value
+    }
+    else if (button === 2) {
+      this.moveState.back = value
+    }
+    this.updateVectors()
   }
 
-  updateRotationVector () {
-    this.rotationVector.x = (-this.moveState.pitchDown + this.moveState.pitchUp)
-    this.rotationVector.y = (-this.moveState.yawRight + this.moveState.yawLeft)
-    this.rotationVector.z = (-this.moveState.rollRight + this.moveState.rollLeft)
-  }
+  updateVectors () {
+    const state = this.moveState
 
-  getContainerDimensions () {
-    if (this.element !== document) {
-      return {
-        size: [this.element.offsetWidth, this.element.offsetHeight],
-        offset: [this.element.offsetLeft, this.element.offsetTop]
-      }
-    }
-    else {
-      return {
-        size: [window.innerWidth, window.innerHeight],
-        offset: [0, 0]
-      }
-    }
+    this.moveVector.set(
+      state.right - state.left,
+      state.up - state.down,
+      state.back - state.forward
+    )
+
+    this.rotationVector.set(
+      state.pitchUp - state.pitchDown,
+      state.yawLeft - state.yawRight,
+      state.rollLeft - state.rollRight
+    )
   }
 
   contextMenu (event) {
@@ -285,49 +153,47 @@ export default class KeyboardControls extends ControlsBase {
   }
 
   enable () {
-    this.updateMovementVector()
-    this.updateRotationVector()
+    this.element.addEventListener('contextmenu', this.contextMenu)
+    this.element.addEventListener('mousemove', this.mouseMove)
+    this.element.addEventListener('mousedown', this.mouseDown)
 
-    this.element.addEventListener('contextmenu', this.contextMenu, false)
-
-    this.element.addEventListener('mousemove', this.mouseMove, false)
-    this.element.addEventListener('mousedown', this.mouseDown, false)
-    this.element.addEventListener('mouseup', this.mouseUp, false)
-
-    window.addEventListener('keydown', this.keyDown, false)
-    window.addEventListener('keyup', this.keyUp, false)
+    window.addEventListener('mouseup', this.mouseUp)
+    window.addEventListener('keydown', this.keyDown)
+    window.addEventListener('keyup', this.keyUp)
+    window.addEventListener('blur', this.reset)
 
     this.enabled = true
   }
 
   disable () {
-    this.element.removeEventListener('contextmenu', this.contextMenu, false)
+    this.element.removeEventListener('contextmenu', this.contextMenu)
+    this.element.removeEventListener('mousemove', this.mouseMove)
+    this.element.removeEventListener('mousedown', this.mouseDown)
 
-    this.element.removeEventListener('mousemove', this.mouseMove, false)
-    this.element.removeEventListener('mousedown', this.mouseDown, false)
-    this.element.removeEventListener('mouseup', this.mouseUp, false)
+    window.removeEventListener('mouseup', this.mouseUp)
+    window.removeEventListener('keydown', this.keyDown)
+    window.removeEventListener('keyup', this.keyUp)
+    window.removeEventListener('blur', this.reset)
 
-    window.removeEventListener('keydown', this.keyDown, false)
-    window.removeEventListener('keyup', this.keyUp, false)
-
+    this.reset()
     this.enabled = false
   }
 
   update () {
-    const moveMult = this.movementSpeed * this.movementSpeedMultiplier
-    const rotMult = this.rollSpeed
-    const worldQuaternion = new Quaternion()
+    if (!this.enabled) {
+      return
+    }
 
-    this.player.eyes.getWorldQuaternion(worldQuaternion)
+    const worldQuaternion = this.player.eyes.getWorldQuaternion(new Quaternion())
 
     this.player.velocity
       .copy(this.moveVector)
-      .multiplyScalar(moveMult)
+      .multiplyScalar(this.movementSpeed * this.movementSpeedMultiplier)
       .applyQuaternion(worldQuaternion)
 
     this.player.eyeAngularVelocity
       .copy(this.rotationVector)
-      .multiplyScalar(rotMult)
+      .multiplyScalar(this.rollSpeed)
   }
 
 }

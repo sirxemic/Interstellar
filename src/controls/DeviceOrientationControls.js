@@ -1,11 +1,11 @@
 import {
-  Math as MathExtra,
+  MathUtils as MathExtra,
   Vector3,
   Euler,
   Quaternion
 } from 'three'
 
-import ControlsBase from './ControlsBase'
+import ControlsBase from './ControlsBase.js'
 
 const zee = new Vector3(0, 0, 1)
 const euler = new Euler()

@@ -1,4 +1,4 @@
-class UiController {
+export default class Ui {
 
   constructor () {
     this.initUiToggle()
@@ -10,12 +10,7 @@ class UiController {
     const uiToggle = document.querySelector('.ui-toggle input')
 
     const onUIToggle = () => {
-      if (uiToggle.checked) {
-        document.body.classList.add('no-ui')
-      }
-      else {
-        document.body.classList.remove('no-ui')
-      }
+      document.body.classList.toggle('no-ui', uiToggle.checked)
       uiToggle.blur()
     }
 
@@ -25,20 +20,17 @@ class UiController {
   }
 
   initTeleportButton () {
-    document.querySelector('#teleport')
-      .addEventListener('touchstart', () => {
-        this.onTeleportClick && this.onTeleportClick()
-      }, false)
+    document.querySelector('#teleport').addEventListener('click', event => {
+      event.currentTarget.blur()
+      this.onTeleportClick?.()
+    })
   }
 
   initRadioButtons () {
-    document.querySelector('#resolution')
-      .addEventListener('change', event => {
-        event.target.blur()
-
-        const pixelSize = this.getSelectedPixelSize()
-        this.onPixelSizeChange && this.onPixelSizeChange(pixelSize)
-      }, false)
+    document.querySelector('#resolution').addEventListener('change', event => {
+      event.target.blur()
+      this.onPixelSizeChange?.(this.getSelectedPixelSize())
+    })
   }
 
   setPixelSize (value) {
@@ -48,11 +40,7 @@ class UiController {
   getSelectedPixelSize () {
     const element = document.querySelector('[name=resolution]:checked')
 
-    if (!element) {
-      return null
-    }
-
-    return parseInt(element.value)
+    return element ? parseInt(element.value, 10) : null
   }
 
   showWebGLError () {
@@ -60,9 +48,15 @@ class UiController {
     this.removeLoadingScreen()
   }
 
-  removeLoadingScreen () {
+  showLoadError (path) {
     const el = document.getElementById('loading')
-    el.parentElement.removeChild(el)
+    if (el) {
+      el.textContent = `Could not load ${path}. Check your connection and reload the page.`
+    }
+  }
+
+  removeLoadingScreen () {
+    document.getElementById('loading')?.remove()
   }
 
   setUiForDesktop () {
@@ -74,5 +68,3 @@ class UiController {
   }
 
 }
-
-export default new UiController()

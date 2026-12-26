@@ -8,8 +8,6 @@ import {
   Sphere
 } from 'three'
 
-import Simulation from './Simulation'
-
 // For improved performance, we initialize certain variables only once instead of in the step function
 const __prevPosition = new Vector3()
 const __newVelocity = new Vector3()
@@ -24,7 +22,8 @@ const __ray = new Ray()
 
 export default class Player {
 
-  constructor () {
+  constructor (wormhole) {
+    this.wormhole = wormhole
     this.object = new Object3D()
     this.eyes = new PerspectiveCamera()
     this.object.add(this.eyes)
@@ -33,6 +32,7 @@ export default class Player {
     this.eyeAngularVelocity = new Vector3()
 
     this.galaxy = 0
+    this.world = 'space'
 
     this.controllers = []
   }
@@ -42,7 +42,7 @@ export default class Player {
     const lookAtMatrix = new Matrix4()
     lookAtMatrix.lookAt(this.object.position, position, this.object.up)
     this.object.quaternion.setFromRotationMatrix(lookAtMatrix)
-    this.object.quaternion.multiply(this.eyes.quaternion.clone().inverse())
+    this.object.quaternion.multiply(this.eyes.quaternion.clone().invert())
   }
 
   addController (controller) {
@@ -56,10 +56,14 @@ export default class Player {
   }
 
   step (delta) {
-    const wormhole = Simulation.config.wormhole
+    const wormhole = this.wormhole
     const wormholeSphere = new Sphere(wormhole.position, wormhole.radius)
 
-    if (this.velocity.lengthSq() > 0.00001) {
+    if (this.world !== 'space') {
+      // No wormhole here: plain flight
+      this.object.position.addScaledVector(this.velocity, delta)
+    }
+    else if (this.velocity.lengthSq() > 0.00001) {
       __prevPosition.copy(this.object.position)
 
       // 1. Compute wormhole curvature/gravity.

@@ -1,5 +1,3 @@
-#define ID_SATURN 0
-#define ID_SATURN_RING 1
 #define ID_GALAXY1 2
 #define ID_GALAXY2 3
 #define ID_BLACKHOLE 4
@@ -9,7 +7,7 @@
 uniform mat4 cameraMatrix;
 uniform int cameraGalaxy;
 
-uniform vec3 lightDirection;
+uniform float exposure;
 
 uniform vec3 planetDiffuse;
 uniform vec3 planetSpecular;
@@ -18,13 +16,11 @@ uniform vec4 wormhole;
 uniform float wormholeGravityRatio;
 uniform vec4 blackhole;
 
-uniform vec4 saturn;
 uniform vec4 planet;
 
 uniform vec4 blackholeDisk;
 uniform vec4 saturnRings;
 
-uniform sampler2D texSaturn;
 uniform sampler2D texSaturnRings;
 uniform sampler2D texGalaxy1;
 uniform sampler2D texGalaxy2;
@@ -38,13 +34,10 @@ const float INFINITY = 1000000.0;
 const float GALAXY_EDGE = 10000.0;
 
 const float EPSILON = 0.0001;
-const float r2 = 0.0625;
+const float BENDING_RADIUS = 8.0;
 
 const float PI = 3.14159265359;
 const float TWOPI = 6.28318530718;
-
-float gravityWormhole = wormhole.w * lightSpeed * lightSpeed;
-float gravityBlackhole = blackhole.w * lightSpeed * lightSpeed;
 
 vec3 toGamma(vec3 color) {
   return pow(color, vec3(1.0 / 2.2));
@@ -52,15 +45,6 @@ vec3 toGamma(vec3 color) {
 
 vec3 toLinear(vec3 color) {
   return pow(color, vec3(2.2));
-}
-
-vec3 saturnColor(vec3 pos)
-{
-  vec2 uv = vec2(
-    0.5 + atan(pos.z, pos.x) / TWOPI,
-    0.5 - asin(pos.y) / PI
-  );
-  return toLinear(texture2D(texSaturn, uv).rgb) * 1.12;
 }
 
 vec3 panoramaColor(float n, vec3 pos)
@@ -90,11 +74,7 @@ vec3 accretionDiskColor(vec3 pos)
 
   float u = 0.5 - angle / TWOPI;
 
-#ifdef GL_EXT_shader_texture_lod
-  vec3 color = texture2DLodEXT(texAccretionDisk, vec2(u, v), 0.0).rgb;
-#else
-  vec3 color = texture2D(texAccretionDisk, vec2(u, v)).rgb;
-#endif
+  vec3 color = textureLod(texAccretionDisk, vec2(u, v), 0.0).rgb;
 
   return toLinear(color);
 }
@@ -108,34 +88,6 @@ float sphereDistance(vec3 rayPosition, vec3 rayDirection, vec4 sphere)
   d = p * p + sphere.w * sphere.w - dot(v, v);
 
   return d < 0.0 ? -1.0 : -p - sqrt(d);
-}
-
-vec4 saturnRingColor(vec3 pos)
-{
-  pos = pos - saturn.xyz;
-
-  float r1 = length(saturnRings.xyz);
-  float r2 = saturnRings.w;
-
-  // Important! Scale radii according to saturn
-  float v = clamp((length(pos) - r1) / (r2 - r1), 0.0, 1.0);
-
-#ifdef GL_EXT_shader_texture_lod
-  vec4 color = texture2DLodEXT(texSaturnRings, vec2(0.5, v), 0.0);
-#else
-  vec4 color = texture2D(texSaturnRings, vec2(0.5, v));
-#endif
-
-  color.rgb = toLinear(color.rgb) * 1.15;
-
-  float objectDistance = sphereDistance(saturn.xyz + pos, lightDirection, saturn);
-  if (objectDistance > 0.0)
-  {
-    color.rgb *= 0.001;
-  }
-  color.rgb *= color.a;
-
-  return vec4(color.rgb, -color.a);
 }
 
 float ringDistance(vec3 rayPosition, vec3 rayDirection, vec3 center, vec4 definition)
@@ -166,6 +118,8 @@ float ringDistance(vec3 rayPosition, vec3 rayDirection, vec3 center, vec4 defini
   }
 }
 
+#include_solar
+
 vec3 computeShading(vec3 light, vec3 view, vec3 normal, vec3 diffuse, vec3 specular, vec3 ambient)
 {
   float lambertian = max(dot(light, normal), 0.0);
@@ -186,6 +140,9 @@ void testDistance(int i, float distance, inout float currentDistance, inout int 
 
 vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
 {
+  float gravityWormhole = wormhole.w * lightSpeed * lightSpeed;
+  float gravityBlackhole = blackhole.w * lightSpeed * lightSpeed;
+
   float currentDistance = INFINITY;
   int   currentObject = -1, prevObject = -1;
   float currentGalaxy = float(cameraGalaxy);
@@ -198,8 +155,35 @@ vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
 
   vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
 
-  for (int i = 0; i < 100; i++)
+  // In our galaxy rays are straight except close to the wormhole: skip ahead to it
+  bool escaped = false;
+  if (currentGalaxy < 0.5)
   {
+    float entry = sphereHit(rayPosition, rayDirection, vec4(wormhole.xyz, BENDING_RADIUS));
+    bool inside = length(wormhole.xyz - rayPosition) < BENDING_RADIUS;
+    if (!inside)
+    {
+      if (entry < 0.0) escaped = true;
+      else
+      {
+        if (traceSolar(rayPosition, rayDirection, entry, color)) return color.rgb;
+        rayPosition += rayDirection * entry;
+      }
+    }
+  }
+
+  for (int i = 0; i < 100 && !escaped; i++)
+  {
+    if (currentGalaxy < 0.5)
+    {
+      vec3 fromWormhole = rayPosition - wormhole.xyz;
+      if (length(fromWormhole) > BENDING_RADIUS * 1.001 && dot(fromWormhole, rayDirection) > 0.0)
+      {
+        escaped = true;
+        break;
+      }
+    }
+
     currentDistance = INFINITY;
 
     // Bend the light towards the wormhole
@@ -240,17 +224,7 @@ vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
       break;
     }
 
-    if (currentGalaxy < 0.5)
-    {
-      objectDistance = sphereDistance(rayPosition, rayDirection, saturn);
-      testDistance(ID_SATURN, objectDistance, currentDistance, currentObject);
-
-      objectDistance = ringDistance(rayPosition, rayDirection, saturn.xyz, saturnRings);
-      testDistance(ID_SATURN_RING, objectDistance, currentDistance, currentObject);
-
-      testDistance(ID_GALAXY1, GALAXY_EDGE, currentDistance, currentObject);
-    }
-    else
+    if (currentGalaxy > 0.5)
     {
       objectDistance = sphereDistance(rayPosition, rayDirection, planet);
       testDistance(ID_PLANET, objectDistance, currentDistance, currentObject);
@@ -278,19 +252,6 @@ vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
         currentObject = -1;
         prevObject = ID_BLACKHOLE_DISK;
       }
-      else if (currentObject == ID_SATURN_RING)
-      {
-        currentPosition = rayPosition + rayDirection * currentDistance;
-        if (prevObject != ID_SATURN_RING)
-        {
-          color += saturnRingColor(currentPosition);
-        }
-        currentObject = -1;
-        prevObject = ID_SATURN_RING;
-
-        // Ensure we don't overstep and go through Saturn
-        rayDistance = min(rayDistance, 0.9 * (length(saturnRings.xyz) - saturn.w));
-      }
       else
       {
         break;
@@ -308,6 +269,7 @@ vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
       rayDirection = -reflect(rayDirection, gravityVector);
 
       rayPosition += rayDirection * d;
+      currentObject = -1;
     }
     else
     {
@@ -317,25 +279,17 @@ vec3 raytrace(vec3 rayPosition, vec3 rayDirection)
 
   currentPosition = rayPosition + rayDirection * currentDistance;
 
-  if (currentObject == ID_GALAXY1 || currentObject == ID_GALAXY2)
+  // Our galaxy: the solar system in front of the star background
+  if (escaped || currentObject == ID_GALAXY1 || (currentGalaxy < 0.5 && currentObject == -1 && length(rayPosition - wormhole.xyz) > 2.0 * wormhole.w))
   {
-    color.rgb += panoramaColor(currentGalaxy, rayDirection) * color.a;
-  }
-  else if (currentObject == ID_SATURN)
-  {
-    normal = (currentPosition - saturn.xyz) / saturn.w;
-
-    vec3 diffuse = saturnColor(normal);
-    vec3 specular = vec3(0.0);
-    vec3 ambient = vec3(0.0001);
-
-    float objectDistance = ringDistance(currentPosition, lightDirection, saturn.xyz, saturnRings);
-    if (objectDistance > 0.0)
+    if (!traceSolar(rayPosition, rayDirection, INFINITY * 10.0, color))
     {
-      diffuse *= 1.0 + saturnRingColor(currentPosition + lightDirection * objectDistance).a;
+      color.rgb += (panoramaColor(0.0, rayDirection) + stars(rayDirection, pixelAngle) * starAmount) * color.a;
     }
-
-    color.rgb += computeShading(lightDirection, -rayDirection, normal, diffuse, specular, ambient) * color.a;
+  }
+  else if (currentObject == ID_GALAXY2)
+  {
+    color.rgb += (panoramaColor(1.0, rayDirection) + stars(rayDirection.zxy, pixelAngle) * starAmount) * color.a;
   }
   else if (currentObject == ID_PLANET)
   {
@@ -357,5 +311,5 @@ void main()
 {
   vec3 rayDir = (cameraMatrix * vec4(vRayPos, -1.0, 0.0)).xyz;
   vec3 color = raytrace(cameraMatrix[3].xyz, normalize(rayDir));
-  gl_FragColor = vec4(toGamma(color), 1.0);
+  gl_FragColor = vec4(toGamma(color * exposure), 1.0);
 }

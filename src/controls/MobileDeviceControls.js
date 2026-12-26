@@ -1,7 +1,7 @@
-import DeviceOrientationControls from './DeviceOrientationControls'
-import TouchControls from './TouchControls'
+import DeviceOrientationControls from './DeviceOrientationControls.js'
+import TouchControls from './TouchControls.js'
 
-import ControlsBase from './ControlsBase'
+import ControlsBase from './ControlsBase.js'
 
 export default class MobileDeviceControls extends ControlsBase {
 

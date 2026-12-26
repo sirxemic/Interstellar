@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <title>Interstellar - Interactive wormhole &amp; black hole</title>
   <meta charset="utf-8">
@@ -148,6 +148,59 @@
 
     canvas { display: block; }
 
+    #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+    #labels .label {
+      position: absolute; top: 0; left: 0; margin: -8px 0 0 8px; white-space: nowrap;
+      pointer-events: auto; cursor: pointer; color: #9cd2ff; border: 0; border-left: 2px solid; background: none;
+    }
+    #panel { position: fixed; top: 110px; right: 5px; z-index: 11; background: rgba(0,0,0,0.6); padding: 6px 8px; }
+    #panel summary { cursor: pointer; color: orange; }
+    #panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+    #panel input[type=range] { width: 110px; }
+    #panel select { font: inherit; }
+    #hud { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 9;
+      text-align: center; white-space: pre; pointer-events: none; }
+    #teleport-menu { position: fixed; top: 80px; right: 5px; z-index: 11; }
+    #teleport-menu select { font: inherit; color: orange; background: #000; border: 1px solid; }
+    #music { position: fixed; top: 80px; left: 5px; z-index: 11; cursor: pointer; }
+    .no-ui #music { display: none; }
+    #panel .file input { width: 150px; font-size: 10px; }
+    #station-message { position: fixed; top: 22%; width: 100%; text-align: center; font-size: 18px; color: #ffe9b8; text-shadow: 0 0 6px #000; pointer-events: none; }
+    .no-ui #station-message { display: none; }
+    #mission { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(640px, 92vw); z-index: 12;
+      background: rgba(12, 8, 5, 0.82); border: 1px solid #6b5230; border-radius: 6px; padding: 10px 16px; text-align: center; color: #f1dfb8; user-select: none; }
+    #mission[hidden] { display: none; }
+    #mission .task { color: #ffc34d; font-weight: bold; }
+    #mission .note { min-height: 1.4em; margin-top: 4px; }
+    #mission .code { font-size: 20px; margin-top: 6px; display: flex; gap: 22px; justify-content: center; }
+    #mission .code[hidden] { display: none; }
+    #mission .code b { margin: 0 3px; color: #6d5c40; }
+    #mission .code b.sent { color: #7dff9a; }
+    #mission .code b.next { color: #fff; text-shadow: 0 0 8px #ffc34d; }
+    #mission .row { display: flex; gap: 14px; justify-content: center; align-items: center; margin-top: 6px; }
+    #mission button { cursor: pointer; padding: 6px 14px; touch-action: none; }
+    #mission .watch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #b8bcc0; background: #14100c; position: relative; }
+    #mission .hand { position: absolute; left: 19px; top: 4px; width: 2px; height: 17px; background: #ff7a3c; transform-origin: 1px 16px; }
+    #veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 9; }
+    #cockpit { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+    #cockpit svg { width: 100%; height: 100%; }
+    #cockpit .hull { fill: #15181d; stroke: #3d464f; stroke-width: 6; }
+    #cockpit .strut { fill: none; stroke: #15181d; stroke-width: 16; }
+    #cockpit .lamps { fill: #6fe8ff; }
+    #cockpit .screen { fill: #0e3238; stroke: #2c8a94; stroke-width: 3; }
+    #cockpit[hidden], #quest[hidden], #marker[hidden] { display: none; }
+    #quest { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(620px, 92vw); z-index: 12;
+      background: rgba(10, 14, 18, 0.82); border: 1px solid #2c8a94; border-radius: 6px; padding: 9px 16px; text-align: center; color: #e4f2f4; }
+    #quest .task { color: #7fe9f5; font-weight: bold; }
+    #quest .note { min-height: 1.3em; margin-top: 3px; }
+    #quest button { cursor: pointer; margin-top: 5px; padding: 5px 14px; }
+    #marker { position: fixed; transform: translate(-50%, -50%); z-index: 8; color: #7fe9f5; pointer-events: none;
+      text-shadow: 0 0 6px #000; white-space: nowrap; font-weight: bold; }
+    .questing #hud { display: none; }
+    .questing #station-message { bottom: 140px; }
+    #leave-tesseract { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 11; cursor: pointer; }
+    .no-ui #panel, .no-ui #hud, .no-ui #labels, .no-ui #teleport-menu { display: none; }
+
     #version {
       position: fixed;
       font-size: 0.9em;
@@ -166,52 +219,127 @@
 <body>
 
 <div id="webgl-error">
-  Your graphics card does not seem to support <a href="http://khronos.org/webgl/wiki/Getting_a_WebGL_Implementation">WebGL</a><br>
-  Find out how to get it <a href="http://get.webgl.org/">here</a>
+  Your graphics card does not seem to support <a href="http://khronos.org/webgl/wiki/Getting_a_WebGL_Implementation">WebGL 2</a><br>
+  Find out how to get it <a href="https://get.webgl.org/webgl2/">here</a>
 </div>
 
 <div id="info">
-  <h3 class="no-pointer-events">Controls:</h3>
+  <h3 class="no-pointer-events">Управление:</h3>
   <div id="keyboard-controls" class="no-pointer-events">
-    <kbd>WASD</kbd> move,
-    <kbd>R|F</kbd> up | down,
-    <kbd>Q|E</kbd> roll,
-    <kbd>up|down</kbd> pitch,
-    <kbd>left|right</kbd> yaw
-    <kbd>shift</kbd> speed up<br>
-    <kbd>space/esc</kbd> toggle mouse controls<br>
-    <kbd>T</kbd> Teleport to next object<br>
-    Scroll to increase/decrease your field of view.
+    <kbd>WASD</kbd> лететь, <kbd>R|F</kbd> вверх | вниз, <kbd>Q|E</kbd> крен, <kbd>стрелки</kbd> поворот,
+    зажать мышь — осмотреться<br>
+    <kbd>shift</kbd> ×10, <kbd>+|−</kbd> скорость, колесо — зум<br>
+    <kbd>0</kbd> Солнце, <kbd>1–8</kbd> планеты, <kbd>9</kbd> червоточина, <kbd>T</kbd> тур по фильму
   </div>
   <div id="mobile-device-controls">
     <div class="no-pointer-events">
-      <span class="motion-description">Point your device around you to look around.</span>
-      Touch the screen to move forwards. Use two fingers to go faster.
+      <span class="motion-description">Поворачивайте устройство, чтобы осмотреться.</span>
+      Касание — лететь вперёд, два пальца — быстрее.
     </div>
-    <button id="permit-motion-controls">Click here to enable looking around</button>
-    <button id="teleport">Teleport to next object</button>
+    <button id="permit-motion-controls">Разрешить осмотр движением</button>
+    <button id="teleport">К следующему объекту</button>
   </div>
 </div>
 
 <div id="resolution">
-  <h3>Resolution</h3>
-  <label><input type="radio" name="resolution" value="4"> low</label>
-  <label><input type="radio" name="resolution" value="2"> medium</label>
-  <label><input type="radio" name="resolution" value="1"> high</label>
+  <h3>Качество</h3>
+  <label><input type="radio" name="resolution" value="4"> низкое</label>
+  <label><input type="radio" name="resolution" value="2"> среднее</label>
+  <label><input type="radio" name="resolution" value="1"> высокое</label>
 </div>
 
 <div id="version">
-  <a target="_blank" href="https://github.com/sirxemic/Interstellar">version 2.0.1</a>
+  <a target="_blank" href="https://github.com/sirxemic/Interstellar">version %APP_VERSION% · неофициальный фан-проект</a>
 </div>
 
 <div class="ui-toggle">
-  <label><input type="checkbox"> Hide UI</label>
+  <label><input type="checkbox"> Скрыть интерфейс</label>
 </div>
 
-<div id="container"></div>
-<div id="loading">Loading...</div>
+<details id="panel">
+  <summary>Настройки</summary>
+  <label>Яркость <input type="range" data-setting="exposure" min="0.4" max="2" step="0.05" value="1"></label>
+  <label>Свечение <input type="range" data-setting="bloom" min="0" max="4" step="0.1" value="2.7"></label>
+  <label>Звёзды <input type="range" data-setting="stars" min="0" max="3" step="0.1" value="0.7"></label>
+  <label>Скорость <input type="range" data-setting="speed" min="-2" max="2" step="0.25" value="0"></label>
+  <label>Время
+    <select data-setting="time">
+      <option value="0">пауза</option>
+      <option value="1" selected>реальное</option>
+      <option value="3600">1 час/с</option>
+      <option value="86400">1 день/с</option>
+      <option value="2592000">30 дней/с</option>
+    </select>
+  </label>
+  <label>Подписи <input type="checkbox" data-setting="labels" checked></label>
+  <label>Контраст <input type="range" data-setting="contrast" min="0.8" max="1.5" step="0.02" value="1.12"></label>
+  <label>Громкость <input type="range" data-setting="volume" min="0" max="1" step="0.05" value="0.5"></label>
+  <label class="file">Свой трек <input type="file" id="music-file" accept="audio/*"></label>
+</details>
 
-<script src="dist/build.js"></script>
+<div id="teleport-menu">
+  <select id="destinations" aria-label="Телепорт">
+    <option value="">Телепорт…</option>
+    <optgroup label="Солнечная система">
+      <option value="0">Солнце</option>
+      <option value="1">Меркурий</option>
+      <option value="2">Венера</option>
+      <option value="3">Земля</option>
+      <option value="4">Марс</option>
+      <option value="5">Юпитер</option>
+      <option value="6">Сатурн</option>
+      <option value="7">Уран</option>
+      <option value="8">Нептун</option>
+      <option value="wormhole">Червоточина</option>
+    </optgroup>
+    <optgroup label="Интерстеллар">
+      <option value="gargantua">Гаргантюа</option>
+      <option value="fall">Прыжок в Гаргантюа</option>
+      <option value="tesseract">Тессеракт</option>
+      <option value="station">Станция у Сатурна</option>
+      <option value="planet">Планета Пристань</option>
+    </optgroup>
+    <optgroup label="Другие галактики">
+      <option value="andromeda">Андромеда</option>
+      <option value="whirlpool">Водоворот</option>
+      <option value="sombrero">Сомбреро</option>
+    </optgroup>
+  </select>
+</div>
+<button id="music">♪ Музыка: выкл</button>
+<div id="mission" hidden>
+  <div class="task"></div>
+  <div class="code" hidden></div>
+  <div class="note" aria-live="polite"></div>
+  <div class="row">
+    <div class="watch"><i class="hand"></i></div>
+    <button id="push-book" hidden>Толкнуть книгу (B)</button>
+    <button id="tap-watch" hidden>Сигнал (M): держать</button>
+  </div>
+</div>
+<div id="veil"></div>
+<div id="cockpit" hidden>
+  <svg viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+    <path class="hull" d="M0 0H1000V600H0Z M70 60Q500 -10 930 60L975 420Q760 505 500 505Q240 505 25 420Z" fill-rule="evenodd"/>
+    <path class="strut" d="M330 25L300 505 M670 25L700 505"/>
+    <g class="lamps"><circle cx="250" cy="548" r="9"/><circle cx="290" cy="552" r="9"/><circle cx="710" cy="552" r="9"/><circle cx="750" cy="548" r="9"/></g>
+    <path class="screen" d="M360 530H470V580H360Z M530 530H640V580H530Z"/>
+  </svg>
+</div>
+<div id="marker" hidden></div>
+<div id="quest" hidden>
+  <div class="task"></div>
+  <div class="note" aria-live="polite"></div>
+  <button id="quest-action" hidden></button>
+</div>
+<button id="leave-tesseract" hidden>Выйти из тессеракта (Enter)</button>
+
+<div id="labels"></div>
+<div id="hud"></div>
+<div id="container"></div>
+<div id="loading" role="status">Загрузка...</div>
+
+<script type="module" src="/src/main.js"></script>
 
 </body>
 </html>
